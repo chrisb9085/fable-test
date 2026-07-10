@@ -1,0 +1,81 @@
+"""Unit tests for the SQLite storage layer. Run with: python -m unittest discover tests"""
+
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from database import Database  # noqa: E402
+
+
+class DatabaseTests(unittest.TestCase):
+    def setUp(self):
+        fd, self.path = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        self.db = Database(self.path)
+
+    def tearDown(self):
+        self.db.close()
+        os.unlink(self.path)
+
+    def test_add_and_signed_amounts(self):
+        expense = self.db.add_transaction("2026-07-01", "Groceries", "Walmart", "Debit Card", 52.31, "expense")
+        income = self.db.add_transaction("2026-07-01", "Salary", "Paycheck", "Bank Transfer", 4200, "income")
+        self.assertLess(expense.amount, 0)
+        self.assertGreater(income.amount, 0)
+        self.assertAlmostEqual(self.db.balance(), 4200 - 52.31, places=2)
+
+    def test_update_and_delete(self):
+        t = self.db.add_transaction("2026-07-01", "Groceries", "Walmart", "Cash", 10, "expense")
+        self.db.update_transaction(t.id, "2026-07-02", "Dining Out", "Diner", "Cash", 25, "expense")
+        updated = self.db.get_transaction(t.id)
+        self.assertEqual(updated.category, "Dining Out")
+        self.assertAlmostEqual(updated.amount, -25)
+        self.db.delete_transaction(t.id)
+        self.assertIsNone(self.db.get_transaction(t.id))
+
+    def test_filters(self):
+        self.db.add_transaction("2026-07-01", "Groceries", "Walmart", "Debit Card", 50, "expense")
+        self.db.add_transaction("2026-07-05", "Shopping", "Amazon", "Credit Card", 30, "expense")
+        self.db.add_transaction("2026-06-15", "Salary", "Paycheck", "Bank Transfer", 1000, "income")
+
+        self.assertEqual(len(self.db.list_transactions(search="amazon")), 1)
+        self.assertEqual(len(self.db.list_transactions(category="Groceries")), 1)
+        self.assertEqual(len(self.db.list_transactions(transaction_type="income")), 1)
+        self.assertEqual(
+            len(self.db.list_transactions(start_date="2026-07-01", end_date="2026-07-31")), 2
+        )
+        self.assertEqual(len(self.db.list_transactions(limit=2)), 2)
+
+    def test_totals_and_breakdown(self):
+        self.db.add_transaction("2026-07-01", "Groceries", "Walmart", "Debit Card", 50, "expense")
+        self.db.add_transaction("2026-07-02", "Groceries", "Publix", "Debit Card", 30, "expense")
+        self.db.add_transaction("2026-07-03", "Dining Out", "Diner", "Cash", 20, "expense")
+        self.db.add_transaction("2026-07-04", "Salary", "Paycheck", "Bank Transfer", 500, "income")
+
+        totals = self.db.totals("2026-07-01", "2026-07-31")
+        self.assertAlmostEqual(totals["income"], 500)
+        self.assertAlmostEqual(totals["expenses"], 100)
+        self.assertAlmostEqual(totals["net"], 400)
+
+        breakdown = self.db.category_breakdown("2026-07-01", "2026-07-31")
+        self.assertEqual(breakdown[0], ("Groceries", 80.0))
+        self.assertEqual(breakdown[1], ("Dining Out", 20.0))
+
+    def test_monthly_summary_shape(self):
+        from datetime import date
+
+        today = date.today().isoformat()
+        self.db.add_transaction(today, "Groceries", "Walmart", "Cash", 40, "expense")
+        summary = self.db.monthly_summary(months=3)
+        self.assertTrue(summary)
+        month, income, expenses = summary[-1]
+        self.assertEqual(month, today[:7])
+        self.assertAlmostEqual(expenses, 40)
+        self.assertAlmostEqual(income, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,194 @@
+"""AI Budget Assistant: natural-language Q&A and transaction entry.
+
+The assistant is given three tools backed by the SQLite database:
+search_transactions, create_transaction, and get_financial_summary. The
+provider (Anthropic or OpenAI) runs the tool loop and returns a final
+text answer.
+"""
+
+import json
+from datetime import date
+
+from ai_provider import AIProvider
+from database import Database
+from models import CATEGORIES, PAYMENT_METHODS
+
+TOOLS = [
+    {
+        "name": "search_transactions",
+        "description": (
+            "Search the transaction history. Call this whenever the user asks about "
+            "specific purchases, merchants, categories, dates, or amounts. Returns a "
+            "JSON list of matching transactions (amounts are signed: negative = expense, "
+            "positive = income)."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "search": {
+                    "type": "string",
+                    "description": "Free-text match against description, category, and payment method (e.g. 'Walmart', 'Amazon').",
+                },
+                "category": {"type": "string", "description": "Exact category name to filter by."},
+                "transaction_type": {"type": "string", "enum": ["expense", "income"]},
+                "start_date": {"type": "string", "description": "Earliest date, YYYY-MM-DD."},
+                "end_date": {"type": "string", "description": "Latest date, YYYY-MM-DD."},
+                "limit": {"type": "integer", "description": "Max results to return (default 50)."},
+            },
+        },
+    },
+    {
+        "name": "create_transaction",
+        "description": (
+            "Create a new transaction. Call this when the user asks to record, add, or "
+            "log a purchase, expense, or income. Amount must be a positive number; the "
+            "sign is derived from transaction_type."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "YYYY-MM-DD. Defaults to today if omitted."},
+                "category": {
+                    "type": "string",
+                    "description": f"Category. Prefer one of: {', '.join(CATEGORIES)}.",
+                },
+                "description": {"type": "string", "description": "Merchant or short description, e.g. 'Walmart'."},
+                "payment_method": {
+                    "type": "string",
+                    "description": f"Prefer one of: {', '.join(PAYMENT_METHODS)}.",
+                },
+                "amount": {"type": "number", "description": "Positive amount, e.g. 42.15."},
+                "transaction_type": {"type": "string", "enum": ["expense", "income"]},
+            },
+            "required": ["category", "amount", "transaction_type"],
+        },
+    },
+    {
+        "name": "get_financial_summary",
+        "description": (
+            "Get aggregate financial statistics: total income, total expenses, net, "
+            "spending by category, and a month-by-month breakdown. Call this for "
+            "questions about totals, averages, balances, biggest categories, or trends."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "start_date": {"type": "string", "description": "Earliest date, YYYY-MM-DD. Omit for all time."},
+                "end_date": {"type": "string", "description": "Latest date, YYYY-MM-DD. Omit for all time."},
+            },
+        },
+    },
+]
+
+SYSTEM_PROMPT = """\
+You are the AI assistant inside a personal budget tracking app. Today's date is {today}.
+
+The user's finances live in a local SQLite database of transactions with fields:
+date, category, description, payment method, amount, and type (income/expense).
+Use the provided tools to answer questions and to create transactions — never
+guess numbers you can look up.
+
+Guidelines:
+- When the user asks about spending, purchases, totals, or trends, query the
+  data first, then answer with concrete figures formatted as currency (e.g. $42.15).
+- When the user asks to record a purchase or income, call create_transaction.
+  Use today's date unless they say otherwise, and confirm what you recorded.
+- Relative dates ("this month", "last week", "this year") are relative to today.
+- Keep answers short and friendly. If a search returns nothing, say so plainly.
+"""
+
+
+class BudgetAssistant:
+    """Holds the visible chat history and dispatches tool calls to the DB."""
+
+    def __init__(self, db: Database, provider: AIProvider):
+        self.db = db
+        self.provider = provider
+        self.history: list[dict] = []  # {"role": "user"|"assistant", "content": str}
+        self.transactions_changed = False  # set when the AI creates a transaction
+
+    def ask(self, user_message: str) -> str:
+        self.transactions_changed = False
+        self.history.append({"role": "user", "content": user_message})
+        system = SYSTEM_PROMPT.format(today=date.today().isoformat())
+        answer = self.provider.chat_with_tools(system, self.history, TOOLS, self._execute_tool)
+        if not answer:
+            answer = "(no response)"
+        self.history.append({"role": "assistant", "content": answer})
+        return answer
+
+    # ------------------------------------------------------------ tool calls
+
+    def _execute_tool(self, name: str, args: dict) -> str:
+        try:
+            if name == "search_transactions":
+                return self._search_transactions(args)
+            if name == "create_transaction":
+                return self._create_transaction(args)
+            if name == "get_financial_summary":
+                return self._financial_summary(args)
+            return f"Unknown tool: {name}"
+        except Exception as exc:  # report bad tool input back to the model
+            return f"Error executing {name}: {exc}"
+
+    def _search_transactions(self, args: dict) -> str:
+        transactions = self.db.list_transactions(
+            search=args.get("search"),
+            category=args.get("category"),
+            transaction_type=args.get("transaction_type"),
+            start_date=args.get("start_date"),
+            end_date=args.get("end_date"),
+            limit=args.get("limit") or 50,
+        )
+        payload = [
+            {
+                "id": t.id,
+                "date": t.date,
+                "category": t.category,
+                "description": t.description,
+                "payment_method": t.payment_method,
+                "amount": t.amount,
+                "type": t.transaction_type,
+            }
+            for t in transactions
+        ]
+        return json.dumps({"count": len(payload), "transactions": payload})
+
+    def _create_transaction(self, args: dict) -> str:
+        transaction = self.db.add_transaction(
+            date_str=args.get("date") or date.today().isoformat(),
+            category=args.get("category", "Other"),
+            description=args.get("description", ""),
+            payment_method=args.get("payment_method", "Other"),
+            amount=float(args["amount"]),
+            transaction_type=args["transaction_type"],
+        )
+        self.transactions_changed = True
+        return json.dumps(
+            {
+                "created": True,
+                "id": transaction.id,
+                "date": transaction.date,
+                "category": transaction.category,
+                "description": transaction.description,
+                "payment_method": transaction.payment_method,
+                "amount": transaction.amount,
+                "type": transaction.transaction_type,
+            }
+        )
+
+    def _financial_summary(self, args: dict) -> str:
+        start, end = args.get("start_date"), args.get("end_date")
+        totals = self.db.totals(start, end)
+        breakdown = self.db.category_breakdown(start, end)
+        monthly = self.db.monthly_summary(months=12)
+        return json.dumps(
+            {
+                "totals": totals,
+                "spending_by_category": [{"category": c, "total": v} for c, v in breakdown],
+                "monthly": [
+                    {"month": m, "income": i, "expenses": e} for m, i, e in monthly
+                ],
+                "current_balance": self.db.balance(),
+            }
+        )
