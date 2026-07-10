@@ -81,9 +81,10 @@ The AI assistant can:
 | Technology | Purpose |
 |------------|---------|
 | Python | Core application logic |
+| PySide6 (Qt) | Desktop GUI, charts, and dashboard |
 | SQLite | Local database |
 | SQL | Database queries |
-| OpenAI API *(or other LLM)* | AI chatbot & financial insights |
+| Anthropic Claude or OpenAI API | AI chatbot & financial insights (configurable) |
 
 ---
 
@@ -92,17 +93,18 @@ The AI assistant can:
 ```text
 budget-tracker/
 │
-├── app.py                 # Main application
+├── app.py                 # Main application (PySide6 GUI)
 ├── database.py            # Database connection and queries
 ├── models.py              # Transaction models
 ├── chatbot.py             # AI chatbot functionality
 ├── insights.py            # AI-generated financial insights
+├── ai_provider.py         # LLM provider abstraction (Anthropic / OpenAI)
+├── seed_demo_data.py      # Optional: populate the DB with demo data
 ├── requirements.txt
-├── budget.db              # SQLite database
+├── budget.db              # SQLite database (created on first run)
 │
-├── assets/
-│
-├── data/
+├── tests/
+│   └── test_database.py
 │
 └── README.md
 ```
@@ -165,10 +167,37 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
+### Configure the AI (optional)
+
+The app works fully without an API key — AI Insights and the AI Assistant are
+simply disabled. To enable them, set one of:
+
+```bash
+export ANTHROPIC_API_KEY="sk-ant-..."   # Anthropic Claude
+# or
+export OPENAI_API_KEY="sk-..."          # OpenAI
+```
+
+If both are set, choose with `AI_PROVIDER=anthropic` or `AI_PROVIDER=openai`.
+Model overrides: `ANTHROPIC_MODEL` (default `claude-opus-4-8`) and
+`OPENAI_MODEL` (default `gpt-4o`).
+
 ### Run the application
 
 ```bash
 python app.py
+```
+
+### Optional: load demo data
+
+```bash
+python seed_demo_data.py
+```
+
+### Run the tests
+
+```bash
+python -m unittest discover tests
 ```
 
 ---

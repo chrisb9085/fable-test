@@ -1,0 +1,200 @@
+"""SQLite storage layer for the Budget Tracker."""
+
+import sqlite3
+from datetime import date, timedelta
+from typing import Optional
+
+from models import Transaction
+
+DEFAULT_DB_PATH = "budget.db"
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    payment_method TEXT NOT NULL DEFAULT '',
+    amount REAL NOT NULL,
+    transaction_type TEXT NOT NULL CHECK (transaction_type IN ('expense', 'income'))
+);
+CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
+CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category);
+"""
+
+
+class Database:
+    def __init__(self, path: str = DEFAULT_DB_PATH):
+        self.path = path
+        self._conn = sqlite3.connect(path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.executescript(_SCHEMA)
+        self._conn.commit()
+
+    def close(self) -> None:
+        self._conn.close()
+
+    # ------------------------------------------------------------------ CRUD
+
+    def add_transaction(
+        self,
+        date_str: str,
+        category: str,
+        description: str,
+        payment_method: str,
+        amount: float,
+        transaction_type: str,
+    ) -> Transaction:
+        signed = Transaction.signed_amount(amount, transaction_type)
+        cur = self._conn.execute(
+            "INSERT INTO transactions (date, category, description, payment_method, amount, transaction_type) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (date_str, category, description, payment_method, signed, transaction_type),
+        )
+        self._conn.commit()
+        return Transaction(
+            cur.lastrowid, date_str, category, description, payment_method, signed, transaction_type
+        )
+
+    def update_transaction(
+        self,
+        transaction_id: int,
+        date_str: str,
+        category: str,
+        description: str,
+        payment_method: str,
+        amount: float,
+        transaction_type: str,
+    ) -> None:
+        signed = Transaction.signed_amount(amount, transaction_type)
+        self._conn.execute(
+            "UPDATE transactions SET date=?, category=?, description=?, payment_method=?, "
+            "amount=?, transaction_type=? WHERE id=?",
+            (date_str, category, description, payment_method, signed, transaction_type, transaction_id),
+        )
+        self._conn.commit()
+
+    def delete_transaction(self, transaction_id: int) -> None:
+        self._conn.execute("DELETE FROM transactions WHERE id=?", (transaction_id,))
+        self._conn.commit()
+
+    def get_transaction(self, transaction_id: int) -> Optional[Transaction]:
+        row = self._conn.execute(
+            "SELECT * FROM transactions WHERE id=?", (transaction_id,)
+        ).fetchone()
+        return self._row_to_transaction(row) if row else None
+
+    def list_transactions(
+        self,
+        search: Optional[str] = None,
+        category: Optional[str] = None,
+        transaction_type: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> list[Transaction]:
+        query = "SELECT * FROM transactions WHERE 1=1"
+        params: list = []
+        if search:
+            query += " AND (description LIKE ? OR category LIKE ? OR payment_method LIKE ?)"
+            like = f"%{search}%"
+            params += [like, like, like]
+        if category:
+            query += " AND category = ?"
+            params.append(category)
+        if transaction_type:
+            query += " AND transaction_type = ?"
+            params.append(transaction_type)
+        if start_date:
+            query += " AND date >= ?"
+            params.append(start_date)
+        if end_date:
+            query += " AND date <= ?"
+            params.append(end_date)
+        query += " ORDER BY date DESC, id DESC"
+        if limit:
+            query += " LIMIT ?"
+            params.append(int(limit))
+        rows = self._conn.execute(query, params).fetchall()
+        return [self._row_to_transaction(r) for r in rows]
+
+    # ------------------------------------------------------------- summaries
+
+    def balance(self) -> float:
+        row = self._conn.execute("SELECT COALESCE(SUM(amount), 0) AS bal FROM transactions").fetchone()
+        return row["bal"]
+
+    def totals(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> dict:
+        """Income, expenses (positive magnitude) and net for a date range."""
+        query = (
+            "SELECT "
+            "COALESCE(SUM(CASE WHEN transaction_type='income' THEN amount ELSE 0 END), 0) AS income, "
+            "COALESCE(SUM(CASE WHEN transaction_type='expense' THEN -amount ELSE 0 END), 0) AS expenses "
+            "FROM transactions WHERE 1=1"
+        )
+        params: list = []
+        if start_date:
+            query += " AND date >= ?"
+            params.append(start_date)
+        if end_date:
+            query += " AND date <= ?"
+            params.append(end_date)
+        row = self._conn.execute(query, params).fetchone()
+        income, expenses = row["income"], row["expenses"]
+        return {"income": income, "expenses": expenses, "net": income - expenses}
+
+    def category_breakdown(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        transaction_type: str = "expense",
+    ) -> list[tuple[str, float]]:
+        """Spending (or income) per category, largest first. Amounts are positive."""
+        query = (
+            "SELECT category, SUM(ABS(amount)) AS total FROM transactions "
+            "WHERE transaction_type = ?"
+        )
+        params: list = [transaction_type]
+        if start_date:
+            query += " AND date >= ?"
+            params.append(start_date)
+        if end_date:
+            query += " AND date <= ?"
+            params.append(end_date)
+        query += " GROUP BY category ORDER BY total DESC"
+        rows = self._conn.execute(query, params).fetchall()
+        return [(r["category"], r["total"]) for r in rows]
+
+    def monthly_summary(self, months: int = 6) -> list[tuple[str, float, float]]:
+        """(YYYY-MM, income, expenses) for the last `months` calendar months, oldest first."""
+        first = date.today().replace(day=1)
+        for _ in range(months - 1):
+            first = (first - timedelta(days=1)).replace(day=1)
+        rows = self._conn.execute(
+            "SELECT substr(date, 1, 7) AS month, "
+            "COALESCE(SUM(CASE WHEN transaction_type='income' THEN amount ELSE 0 END), 0) AS income, "
+            "COALESCE(SUM(CASE WHEN transaction_type='expense' THEN -amount ELSE 0 END), 0) AS expenses "
+            "FROM transactions WHERE date >= ? GROUP BY month ORDER BY month",
+            (first.isoformat(),),
+        ).fetchall()
+        return [(r["month"], r["income"], r["expenses"]) for r in rows]
+
+    def distinct_categories(self) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT DISTINCT category FROM transactions ORDER BY category"
+        ).fetchall()
+        return [r["category"] for r in rows]
+
+    # -------------------------------------------------------------- internal
+
+    @staticmethod
+    def _row_to_transaction(row: sqlite3.Row) -> Transaction:
+        return Transaction(
+            id=row["id"],
+            date=row["date"],
+            category=row["category"],
+            description=row["description"],
+            payment_method=row["payment_method"],
+            amount=row["amount"],
+            transaction_type=row["transaction_type"],
+        )
