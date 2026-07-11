@@ -165,19 +165,45 @@ class Database:
         rows = self._conn.execute(query, params).fetchall()
         return [(r["category"], r["total"]) for r in rows]
 
-    def monthly_summary(self, months: int = 6) -> list[tuple[str, float, float]]:
-        """(YYYY-MM, income, expenses) for the last `months` calendar months, oldest first."""
-        first = date.today().replace(day=1)
+    def monthly_summary(
+        self, months: int = 6, end_month: Optional[str] = None
+    ) -> list[tuple[str, float, float]]:
+        """(YYYY-MM, income, expenses) for the `months` calendar months ending at
+        `end_month` (YYYY-MM, default: current month), oldest first."""
+        if end_month:
+            year, month = int(end_month[:4]), int(end_month[5:7])
+            last = date(year, month, 1)
+        else:
+            last = date.today().replace(day=1)
+        first = last
         for _ in range(months - 1):
             first = (first - timedelta(days=1)).replace(day=1)
+        end = (last + timedelta(days=32)).replace(day=1) - timedelta(days=1)
         rows = self._conn.execute(
             "SELECT substr(date, 1, 7) AS month, "
             "COALESCE(SUM(CASE WHEN transaction_type='income' THEN amount ELSE 0 END), 0) AS income, "
             "COALESCE(SUM(CASE WHEN transaction_type='expense' THEN -amount ELSE 0 END), 0) AS expenses "
-            "FROM transactions WHERE date >= ? GROUP BY month ORDER BY month",
-            (first.isoformat(),),
+            "FROM transactions WHERE date >= ? AND date <= ? GROUP BY month ORDER BY month",
+            (first.isoformat(), end.isoformat()),
         ).fetchall()
-        return [(r["month"], r["income"], r["expenses"]) for r in rows]
+        by_month = {r["month"]: (r["income"], r["expenses"]) for r in rows}
+
+        # Zero-fill months with no transactions so the window is always complete
+        result = []
+        cursor = first
+        while cursor <= last:
+            key = cursor.strftime("%Y-%m")
+            income, expenses = by_month.get(key, (0.0, 0.0))
+            result.append((key, income, expenses))
+            cursor = (cursor + timedelta(days=32)).replace(day=1)
+        return result
+
+    def months_with_data(self) -> list[str]:
+        """Distinct YYYY-MM months that have transactions, newest first."""
+        rows = self._conn.execute(
+            "SELECT DISTINCT substr(date, 1, 7) AS month FROM transactions ORDER BY month DESC"
+        ).fetchall()
+        return [r["month"] for r in rows]
 
     def distinct_categories(self) -> list[str]:
         rows = self._conn.execute(
