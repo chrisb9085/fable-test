@@ -64,6 +64,20 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(breakdown[0], ("Groceries", 80.0))
         self.assertEqual(breakdown[1], ("Dining Out", 20.0))
 
+    def test_monthly_summary_end_month_and_months_with_data(self):
+        self.db.add_transaction("2026-03-10", "Groceries", "Walmart", "Cash", 10, "expense")
+        self.db.add_transaction("2026-05-10", "Groceries", "Walmart", "Cash", 20, "expense")
+        self.db.add_transaction("2026-07-10", "Groceries", "Walmart", "Cash", 30, "expense")
+
+        self.assertEqual(self.db.months_with_data(), ["2026-07", "2026-05", "2026-03"])
+
+        # Window ending at May should include March and May but not July
+        summary = self.db.monthly_summary(months=6, end_month="2026-05")
+        months = [m for m, _, _ in summary]
+        self.assertIn("2026-03", months)
+        self.assertIn("2026-05", months)
+        self.assertNotIn("2026-07", months)
+
     def test_monthly_summary_shape(self):
         from datetime import date
 
