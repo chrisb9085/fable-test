@@ -93,15 +93,34 @@ The AI assistant can:
 ```text
 budget-tracker/
 │
-├── app.py                 # Main application (PySide6 GUI)
-├── database.py            # Database connection and queries
-├── models.py              # Transaction models
-├── chatbot.py             # AI chatbot functionality
-├── insights.py            # AI-generated financial insights
-├── ai_provider.py         # LLM provider abstraction (Anthropic / OpenAI)
-├── seed_demo_data.py      # Optional: populate the DB with demo data
+├── app.py                     # Application entry point (python app.py)
+├── seed_demo_data.py          # Optional: populate the DB with demo data
 ├── requirements.txt
-├── budget.db              # SQLite database (created on first run)
+├── budget.db                  # SQLite database (created on first run)
+│
+├── src/                       # Source code, organized by component
+│   ├── data/                  #   Storage component
+│   │   ├── models.py          #     Transaction model and constants
+│   │   └── database.py        #     SQLite connection and queries
+│   ├── ai/                    #   AI component
+│   │   ├── provider.py        #     LLM provider abstraction (Anthropic / OpenAI)
+│   │   ├── chatbot.py         #     AI budget assistant (tool calling)
+│   │   └── insights.py        #     AI-generated financial insights
+│   └── ui/                    #   Desktop UI component (PySide6)
+│       ├── theme.py           #     Colors, fonts, and stylesheet
+│       ├── widgets.py         #     Shared helpers, stat cards, header bar
+│       ├── dialogs.py         #     Add/edit transaction dialog
+│       ├── workers.py         #     Background threads for AI calls
+│       ├── transactions_tab.py
+│       ├── dashboard_tab.py
+│       ├── insights_tab.py
+│       ├── assistant_tab.py
+│       └── main_window.py
+│
+├── assets/                    # App icon and other static assets
+│
+├── data/                      # Sample/importable CSV data
+│   └── sample_transactions.csv
 │
 ├── tests/
 │   └── test_database.py
@@ -191,7 +210,8 @@ python app.py
 ### Optional: load demo data
 
 ```bash
-python seed_demo_data.py
+python seed_demo_data.py          # generate a few months of random demo data
+python seed_demo_data.py --csv    # or import data/sample_transactions.csv
 ```
 
 ### Run the tests

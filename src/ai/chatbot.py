@@ -9,9 +9,9 @@ text answer.
 import json
 from datetime import date
 
-from ai_provider import AIProvider
-from database import Database
-from models import CATEGORIES, PAYMENT_METHODS
+from src.ai.provider import AIProvider
+from src.data.database import Database
+from src.data.models import CATEGORIES, PAYMENT_METHODS
 
 TOOLS = [
     {

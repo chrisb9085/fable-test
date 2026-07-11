@@ -1,0 +1,16 @@
+date,category,description,payment_method,amount,transaction_type
+2026-07-01,Salary,Monthly paycheck,Bank Transfer,4200.00,income
+2026-07-01,Rent,Apartment rent,Bank Transfer,1450.00,expense
+2026-07-02,Groceries,Walmart,Debit Card,86.42,expense
+2026-07-03,Dining Out,Chipotle,Credit Card,14.75,expense
+2026-07-04,Transportation,Gas Station,Credit Card,41.20,expense
+2026-07-05,Subscriptions,Netflix,Credit Card,15.49,expense
+2026-07-05,Subscriptions,Spotify,Credit Card,11.99,expense
+2026-07-06,Shopping,Amazon,Credit Card,63.18,expense
+2026-07-07,Utilities,Electric Bill,Bank Transfer,94.60,expense
+2026-07-07,Utilities,Internet,Bank Transfer,59.99,expense
+2026-07-08,Groceries,Trader Joe's,Debit Card,52.31,expense
+2026-07-08,Health,Gym Membership,Debit Card,35.00,expense
+2026-07-09,Entertainment,Movie Tickets,Credit Card,28.50,expense
+2026-07-09,Freelance,Side project payment,Bank Transfer,350.00,income
+2026-07-10,Dining Out,Local Diner,Cash,22.40,expense

@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from database import Database  # noqa: E402
+from src.data.database import Database  # noqa: E402
 
 
 class DatabaseTests(unittest.TestCase):

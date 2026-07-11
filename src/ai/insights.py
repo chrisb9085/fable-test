@@ -7,8 +7,8 @@ and savings opportunities.
 
 from datetime import date, timedelta
 
-from ai_provider import AIProvider
-from database import Database
+from src.ai.provider import AIProvider
+from src.data.database import Database
 
 SYSTEM_PROMPT = """\
 You are a personal finance analyst inside a budget tracking app. You are given
