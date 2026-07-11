@@ -11,7 +11,7 @@ import random
 import sys
 from datetime import date, timedelta
 
-from database import Database
+from src.data.database import Database
 
 DEFAULT_CSV = "data/sample_transactions.csv"
 

@@ -4,7 +4,7 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Optional
 
-from models import Transaction
+from src.data.models import Transaction
 
 DEFAULT_DB_PATH = "budget.db"
 
