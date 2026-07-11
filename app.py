@@ -1,5 +1,6 @@
 """Budget Tracker — desktop application entry point (PySide6)."""
 
+import os
 import sys
 from datetime import datetime
 
@@ -13,7 +14,7 @@ from PySide6.QtCharts import (
     QValueAxis,
 )
 from PySide6.QtCore import QDate, QMargins, Qt, QThread, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -840,6 +841,10 @@ def main():
     font.setPointSize(10)
     app.setFont(font)
     app.setStyleSheet(theme.APP_STYLESHEET)
+
+    icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
+    if os.path.exists(icon_path):
+        app.setWindowIcon(QIcon(icon_path))
 
     db = Database()
     window = MainWindow(db)

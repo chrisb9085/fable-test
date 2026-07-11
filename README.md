@@ -99,9 +99,15 @@ budget-tracker/
 ├── chatbot.py             # AI chatbot functionality
 ├── insights.py            # AI-generated financial insights
 ├── ai_provider.py         # LLM provider abstraction (Anthropic / OpenAI)
+├── theme.py               # Colors, fonts, and stylesheet
 ├── seed_demo_data.py      # Optional: populate the DB with demo data
 ├── requirements.txt
 ├── budget.db              # SQLite database (created on first run)
+│
+├── assets/                # App icon and other static assets
+│
+├── data/                  # Sample/importable CSV data
+│   └── sample_transactions.csv
 │
 ├── tests/
 │   └── test_database.py
@@ -191,7 +197,8 @@ python app.py
 ### Optional: load demo data
 
 ```bash
-python seed_demo_data.py
+python seed_demo_data.py          # generate a few months of random demo data
+python seed_demo_data.py --csv    # or import data/sample_transactions.csv
 ```
 
 ### Run the tests
