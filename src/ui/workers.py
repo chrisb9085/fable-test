@@ -43,3 +43,22 @@ class AssistantWorker(QThread):
             self.finished_ok.emit(answer, self._assistant.transactions_changed)
         except Exception as exc:
             self.failed.emit(str(exc))
+
+
+class ImportWorker(QThread):
+    """Parse an uploaded spreadsheet and let the assistant import it."""
+
+    finished_ok = Signal(str, bool)  # answer, transactions_changed
+    failed = Signal(str)
+
+    def __init__(self, assistant: BudgetAssistant, path: str, parent=None):
+        super().__init__(parent)
+        self._assistant = assistant
+        self._path = path
+
+    def run(self):
+        try:
+            answer = self._assistant.import_file(self._path)
+            self.finished_ok.emit(answer, self._assistant.transactions_changed)
+        except Exception as exc:
+            self.failed.emit(str(exc))
