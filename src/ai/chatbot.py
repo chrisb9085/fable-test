@@ -1,15 +1,17 @@
-"""AI Budget Assistant: natural-language Q&A and transaction entry.
+"""AI Budget Assistant: natural-language Q&A, transaction entry, and
+spreadsheet import.
 
-The assistant is given three tools backed by the SQLite database:
-search_transactions, create_transaction, and get_financial_summary. The
-provider (Anthropic or OpenAI) runs the tool loop and returns a final
-text answer.
+The assistant is given four tools backed by the SQLite database:
+search_transactions, create_transaction, get_financial_summary, and
+import_spreadsheet. The provider (Anthropic or OpenAI) runs the tool loop
+and returns a final text answer.
 """
 
 import json
 from datetime import date
 
 from src.ai.provider import AIProvider
+from src.data import importer
 from src.data.database import Database
 from src.data.models import CATEGORIES, PAYMENT_METHODS
 
@@ -78,6 +80,76 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "import_spreadsheet",
+        "description": (
+            "Import all rows of the spreadsheet the user just uploaded into the "
+            "transaction database. You are shown the column names and a preview of "
+            "the rows; your job is to map each transaction field to a source column "
+            "(or a constant) and call this tool ONCE. The app then applies your "
+            "mapping to every row — you do not list the rows yourself. Only call this "
+            "when a spreadsheet has been uploaded."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "object",
+                    "description": "Where the transaction date comes from.",
+                    "properties": {
+                        "column": {"type": "string", "description": "Source column holding the date."},
+                        "constant": {"type": "string", "description": "A fixed YYYY-MM-DD date for every row (rare)."},
+                    },
+                },
+                "amount": {
+                    "type": "object",
+                    "description": "Where the amount comes from. Values may be like '$1,234.56' or '(52.31)'.",
+                    "properties": {
+                        "column": {"type": "string", "description": "Source column holding the amount."},
+                    },
+                },
+                "transaction_type": {
+                    "type": "object",
+                    "description": "How to decide income vs expense for each row.",
+                    "properties": {
+                        "mode": {
+                            "type": "string",
+                            "enum": ["sign", "column", "constant"],
+                            "description": (
+                                "'sign': negative/parenthesized amount = expense, positive = income. "
+                                "'column': read a type/debit-credit column. 'constant': all rows are one type."
+                            ),
+                        },
+                        "column": {"type": "string", "description": "Type column (when mode='column')."},
+                        "constant": {
+                            "type": "string",
+                            "enum": ["income", "expense"],
+                            "description": "Fixed type (when mode='constant').",
+                        },
+                    },
+                    "required": ["mode"],
+                },
+                "category": {
+                    "type": "object",
+                    "description": f"Category source. Prefer known categories: {', '.join(CATEGORIES)}.",
+                    "properties": {
+                        "column": {"type": "string"},
+                        "constant": {"type": "string", "description": "Fixed category if the file has none (e.g. 'Other')."},
+                    },
+                },
+                "description": {
+                    "type": "object",
+                    "properties": {"column": {"type": "string"}, "constant": {"type": "string"}},
+                },
+                "payment_method": {
+                    "type": "object",
+                    "description": f"Payment method source. Known values: {', '.join(PAYMENT_METHODS)}.",
+                    "properties": {"column": {"type": "string"}, "constant": {"type": "string"}},
+                },
+            },
+            "required": ["date", "amount", "transaction_type"],
+        },
+    },
 ]
 
 SYSTEM_PROMPT = """\
@@ -95,6 +167,27 @@ Guidelines:
   Use today's date unless they say otherwise, and confirm what you recorded.
 - Relative dates ("this month", "last week", "this year") are relative to today.
 - Keep answers short and friendly. If a search returns nothing, say so plainly.
+- When the user uploads a spreadsheet, inspect the columns and preview, map each
+  field to a source column, and call import_spreadsheet exactly once. Infer the
+  transaction type: use mode 'sign' when the file has one signed amount column,
+  mode 'column' when there is a type/debit-credit column, or mode 'constant' if
+  the whole file is clearly one type. After importing, briefly summarize how many
+  transactions were added and note any rows that were skipped.
+"""
+
+IMPORT_INSTRUCTION = """\
+The user uploaded a spreadsheet named "{filename}" to import as transactions.
+It has {n} data rows and these columns:
+
+{columns}
+
+Here is a preview of the first rows:
+
+{preview}
+
+Map each transaction field to a source column (or a constant) and call
+import_spreadsheet once to import ALL {n} rows. Do not list the rows yourself —
+the app applies your mapping to every row.
 """
 
 
@@ -105,11 +198,32 @@ class BudgetAssistant:
         self.db = db
         self.provider = provider
         self.history: list[dict] = []  # {"role": "user"|"assistant", "content": str}
-        self.transactions_changed = False  # set when the AI creates a transaction
+        self.transactions_changed = False  # set when the AI creates/imports transactions
+        self._pending_sheet: importer.ParsedSheet | None = None
 
     def ask(self, user_message: str) -> str:
         self.transactions_changed = False
         self.history.append({"role": "user", "content": user_message})
+        return self._run()
+
+    def import_file(self, path: str) -> str:
+        """Parse an uploaded spreadsheet and let the assistant import it."""
+        self.transactions_changed = False
+        sheet = importer.parse_spreadsheet(path)  # may raise importer.ImportError
+        self._pending_sheet = sheet
+        instruction = IMPORT_INSTRUCTION.format(
+            filename=sheet.filename,
+            n=sheet.row_count,
+            columns=", ".join(sheet.columns),
+            preview=importer.preview_text(sheet),
+        )
+        self.history.append({"role": "user", "content": instruction})
+        try:
+            return self._run()
+        finally:
+            self._pending_sheet = None
+
+    def _run(self) -> str:
         system = SYSTEM_PROMPT.format(today=date.today().isoformat())
         answer = self.provider.chat_with_tools(system, self.history, TOOLS, self._execute_tool)
         if not answer:
@@ -127,6 +241,8 @@ class BudgetAssistant:
                 return self._create_transaction(args)
             if name == "get_financial_summary":
                 return self._financial_summary(args)
+            if name == "import_spreadsheet":
+                return self._import_spreadsheet(args)
             return f"Unknown tool: {name}"
         except Exception as exc:  # report bad tool input back to the model
             return f"Error executing {name}: {exc}"
@@ -174,6 +290,30 @@ class BudgetAssistant:
                 "payment_method": transaction.payment_method,
                 "amount": transaction.amount,
                 "type": transaction.transaction_type,
+            }
+        )
+
+    def _import_spreadsheet(self, args: dict) -> str:
+        if self._pending_sheet is None:
+            return json.dumps(
+                {"error": "No spreadsheet is pending import. Ask the user to upload a file first."}
+            )
+        transactions, errors = importer.build_transactions(self._pending_sheet, args)
+        imported = self.db.add_transactions_bulk(transactions)
+        if imported:
+            self.transactions_changed = True
+
+        income = sum(1 for t in transactions if t["transaction_type"] == "income")
+        expenses = imported - income
+        return json.dumps(
+            {
+                "imported": imported,
+                "income_rows": income,
+                "expense_rows": expenses,
+                "skipped": len(errors),
+                "sample_errors": errors[:5],
+                "source_file": self._pending_sheet.filename,
+                "source_rows": self._pending_sheet.row_count,
             }
         )
 

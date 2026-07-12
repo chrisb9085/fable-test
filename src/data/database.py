@@ -56,6 +56,31 @@ class Database:
             cur.lastrowid, date_str, category, description, payment_method, signed, transaction_type
         )
 
+    def add_transactions_bulk(self, rows: list[dict]) -> int:
+        """Insert many transactions in one commit. Each row is a dict of the
+        add_transaction keyword args (date_str, category, description,
+        payment_method, amount, transaction_type). Returns the count inserted."""
+        params = [
+            (
+                r["date_str"],
+                r["category"],
+                r["description"],
+                r["payment_method"],
+                Transaction.signed_amount(r["amount"], r["transaction_type"]),
+                r["transaction_type"],
+            )
+            for r in rows
+        ]
+        if not params:
+            return 0
+        self._conn.executemany(
+            "INSERT INTO transactions (date, category, description, payment_method, amount, transaction_type) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            params,
+        )
+        self._conn.commit()
+        return len(params)
+
     def update_transaction(
         self,
         transaction_id: int,

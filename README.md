@@ -71,6 +71,10 @@ The AI assistant can:
 - Search transaction history
 - Summarize financial activity
 - Create new transactions
+- **Import transactions from a spreadsheet** — click 📎 in the AI Assistant
+  tab and pick a CSV or Excel file. The assistant reads the columns, figures
+  out how they map to date / amount / type / category (even for messy bank
+  exports with separate debit/credit columns), and bulk-imports every row.
 - Explain spending trends
 - Recommend budgeting improvements
 
@@ -120,7 +124,8 @@ budget-tracker/
 ├── assets/                    # App icon and other static assets
 │
 ├── data/                      # Sample/importable CSV data
-│   └── sample_transactions.csv
+│   ├── sample_transactions.csv    # clean columns matching the schema
+│   └── bank_export_sample.csv     # messy export (debit/credit) for AI import
 │
 ├── tests/
 │   └── test_database.py
