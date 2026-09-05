@@ -68,10 +68,14 @@ TOOLS = [
     {
         "name": "get_financial_summary",
         "description": (
-            "Get aggregate financial statistics: total income, total expenses, net, "
-            "spending by category, a month-by-month breakdown, the current cash "
-            "balance, and the outstanding credit card balance owed. Call this for "
-            "questions about totals, averages, balances, biggest categories, or trends."
+            "Get aggregate financial statistics: income, spending by category, a "
+            "month-by-month breakdown, the current cash balance, and the outstanding "
+            "credit card balance owed. Expenses come three ways: 'expenses' (all "
+            "spending), 'cash_outflow' (money that actually left the account: "
+            "non-card spending plus credit card payments), and 'credit_charges' "
+            "(new spending put on the card). 'net' is income minus cash outflow. "
+            "Call this for questions about totals, averages, balances, biggest "
+            "categories, or trends."
         ),
         "input_schema": {
             "type": "object",
@@ -172,6 +176,10 @@ Guidelines:
   balance. Paying the card off is an expense in the "Credit Payment" category,
   which reduces both the credit balance owed and the cash balance. Record card
   payoffs that way, and use the payment method the money actually came from.
+- When asked what they spent, answer with total expenses — that is what people
+  mean by spending. Use cash outflow for questions about money actually leaving
+  the account, affording something, or reconciling the balance. Don't add the
+  two together; card charges are already inside total expenses.
 - Keep answers short and friendly. If a search returns nothing, say so plainly.
 - When the user uploads a spreadsheet, inspect the columns and preview, map each
   field to a source column, and call import_spreadsheet exactly once. Infer the
@@ -333,7 +341,8 @@ class BudgetAssistant:
                 "totals": totals,
                 "spending_by_category": [{"category": c, "total": v} for c, v in breakdown],
                 "monthly": [
-                    {"month": m, "income": i, "expenses": e} for m, i, e in monthly
+                    {"month": m, "income": i, "cash_outflow": c, "credit_charges": cc}
+                    for m, i, c, cc in monthly
                 ],
                 "current_balance": self.db.balance(),
                 "credit_card_balance_owed": self.db.credit_balance(),

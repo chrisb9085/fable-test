@@ -37,6 +37,14 @@ def _previous_month_range(d: date) -> tuple[date, date]:
     return _month_start(end), end
 
 
+def _period_line(label: str, totals: dict) -> str:
+    return (
+        f"{label}: income {totals['income']:.2f}, total expenses {totals['expenses']:.2f} "
+        f"(cash outflow {totals['cash_outflow']:.2f}, credit charges "
+        f"{totals['credit_charges']:.2f}), net {totals['net']:.2f}"
+    )
+
+
 def build_report(db: Database) -> str:
     """Assemble the raw numbers the model will analyze."""
     today = date.today()
@@ -52,16 +60,23 @@ def build_report(db: Database) -> str:
         f"Current balance (cash): {db.balance():.2f}",
         f"Credit card balance owed: {db.credit_balance():.2f}",
         "",
-        f"All time: income {overall['income']:.2f}, expenses {overall['expenses']:.2f}, net {overall['net']:.2f}",
-        f"This month ({this_month_start.strftime('%B %Y')}): income {this_month['income']:.2f}, "
-        f"expenses {this_month['expenses']:.2f}, net {this_month['net']:.2f}",
-        f"Last month ({prev_start.strftime('%B %Y')}): income {prev_month['income']:.2f}, "
-        f"expenses {prev_month['expenses']:.2f}, net {prev_month['net']:.2f}",
+        "Expenses are counted three ways: total expenses is everything spent; "
+        "cash outflow is the money that actually left the account (non-card "
+        "spending plus credit card payments); credit charges is new spending put "
+        "on the card, which raises the balance owed instead. Net is income minus "
+        "cash outflow.",
+        "",
+        _period_line("All time", overall),
+        _period_line(f"This month ({this_month_start.strftime('%B %Y')})", this_month),
+        _period_line(f"Last month ({prev_start.strftime('%B %Y')})", prev_month),
         "",
         "Monthly history (last 6 months):",
     ]
-    for month, income, expenses in db.monthly_summary(months=6):
-        lines.append(f"  {month}: income {income:.2f}, expenses {expenses:.2f}, net {income - expenses:.2f}")
+    for month, income, cash_outflow, credit_charges in db.monthly_summary(months=6):
+        lines.append(
+            f"  {month}: income {income:.2f}, cash outflow {cash_outflow:.2f}, "
+            f"credit charges {credit_charges:.2f}, net cash {income - cash_outflow:.2f}"
+        )
 
     lines.append("")
     lines.append("Spending by category, this month:")

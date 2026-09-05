@@ -101,6 +101,57 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(breakdown[0], ("Groceries", 80.0))
         self.assertEqual(breakdown[1], ("Dining Out", 20.0))
 
+    def test_totals_split_cash_outflow_from_credit_charges(self):
+        self.db.add_transaction("2026-07-01", "Salary", "Paycheck", "Bank Transfer", 1000, "income")
+        self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")
+        self.db.add_transaction("2026-07-03", "Groceries", "Publix", "Debit Card", 80, "expense")
+        self.db.add_transaction(
+            "2026-07-15", "Credit Payment", "Card payoff", "Bank Transfer", 120, "expense"
+        )
+
+        totals = self.db.totals("2026-07-01", "2026-07-31")
+        # Everything spent, however funded
+        self.assertAlmostEqual(totals["expenses"], 400)
+        # Cash that actually left: groceries + the card payment, not the charge
+        self.assertAlmostEqual(totals["cash_outflow"], 200)
+        self.assertAlmostEqual(totals["credit_charges"], 200)
+        self.assertAlmostEqual(totals["credit_payments"], 120)
+        # Net is cash-based, so it reconciles with the current balance
+        self.assertAlmostEqual(totals["net"], 800)
+        self.assertAlmostEqual(totals["net"], self.db.balance())
+
+    def test_totals_cash_and_credit_never_double_count(self):
+        """Cash outflow and credit charges are disjoint: a transaction lands in
+        exactly one, so the bar chart's series can never overstate a month."""
+        self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")
+        self.db.add_transaction("2026-07-03", "Groceries", "Publix", "Debit Card", 80, "expense")
+        self.db.add_transaction(
+            "2026-07-15", "Credit Payment", "Card payoff", "Bank Transfer", 120, "expense"
+        )
+
+        totals = self.db.totals()
+        self.assertAlmostEqual(
+            totals["expenses"], totals["cash_outflow"] + totals["credit_charges"]
+        )
+        # The card payment sits inside cash outflow, not alongside it
+        self.assertAlmostEqual(totals["cash_outflow"], 200)
+        self.assertAlmostEqual(totals["credit_payments"], 120)
+
+    def test_monthly_summary_splits_cash_and_credit(self):
+        self.db.add_transaction("2026-07-01", "Salary", "Paycheck", "Bank Transfer", 900, "income")
+        self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")
+        self.db.add_transaction("2026-07-03", "Groceries", "Publix", "Debit Card", 80, "expense")
+        self.db.add_transaction(
+            "2026-07-20", "Credit Payment", "Card payoff", "Bank Transfer", 50, "expense"
+        )
+
+        summary = self.db.monthly_summary(months=1, end_month="2026-07")
+        month, income, cash_outflow, credit_charges = summary[-1]
+        self.assertEqual(month, "2026-07")
+        self.assertAlmostEqual(income, 900)
+        self.assertAlmostEqual(cash_outflow, 130)  # groceries + card payment
+        self.assertAlmostEqual(credit_charges, 200)
+
     def test_monthly_summary_end_month_and_months_with_data(self):
         self.db.add_transaction("2026-03-10", "Groceries", "Walmart", "Cash", 10, "expense")
         self.db.add_transaction("2026-05-10", "Groceries", "Walmart", "Cash", 20, "expense")
@@ -110,7 +161,7 @@ class DatabaseTests(unittest.TestCase):
 
         # Window ending at May should include March and May but not July
         summary = self.db.monthly_summary(months=6, end_month="2026-05")
-        months = [m for m, _, _ in summary]
+        months = [m for m, _, _, _ in summary]
         self.assertIn("2026-03", months)
         self.assertIn("2026-05", months)
         self.assertNotIn("2026-07", months)
@@ -122,9 +173,10 @@ class DatabaseTests(unittest.TestCase):
         self.db.add_transaction(today, "Groceries", "Walmart", "Cash", 40, "expense")
         summary = self.db.monthly_summary(months=3)
         self.assertTrue(summary)
-        month, income, expenses = summary[-1]
+        month, income, cash_outflow, credit_charges = summary[-1]
         self.assertEqual(month, today[:7])
-        self.assertAlmostEqual(expenses, 40)
+        self.assertAlmostEqual(cash_outflow, 40)
+        self.assertAlmostEqual(credit_charges, 0)
         self.assertAlmostEqual(income, 0)
 
 

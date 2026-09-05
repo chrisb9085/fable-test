@@ -24,9 +24,13 @@ ACCENT_PRESSED = "#1c5cab"
 
 # ------------------------------------------------------------------ data colors
 
-# Series colors for charts: blue = income, red = expenses (CVD-safe pair)
+# Series colors for charts: blue = income, red = cash out (CVD-safe pair).
+# Amber = credit charges: money spent but not yet paid. It reads as a third
+# category against the pair by lightness as well as hue, so the trio survives
+# CVD and grayscale printing.
 INCOME_SERIES = QColor("#2a78d6")
 EXPENSE_SERIES = QColor("#d03b3b")
+CREDIT_SERIES = QColor("#eda100")
 
 # Signed money text: green/red, always paired with an explicit +/- sign
 MONEY_POSITIVE = "#006300"

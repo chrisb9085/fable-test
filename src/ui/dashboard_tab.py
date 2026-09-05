@@ -60,7 +60,9 @@ class DashboardTab(QWidget):
         self.balance_label = make_card(cards, "Current Balance")
         self.credit_label = make_card(cards, "Credit Balance")
         self.income_label = make_card(cards, "Income")
-        self.expenses_label = make_card(cards, "Expenses")
+        self.expenses_label = make_card(cards, "Total Expenses")
+        self.cash_outflow_label = make_card(cards, "Cash Outflow")
+        self.credit_charges_label = make_card(cards, "Credit Transactions")
         self.net_label = make_card(cards, "Net")
         layout.addLayout(cards)
 
@@ -155,13 +157,18 @@ class DashboardTab(QWidget):
         )
         self.income_label.setText(format_money(totals["income"]))
         self.expenses_label.setText(format_money(totals["expenses"]))
+        self.cash_outflow_label.setText(format_money(totals["cash_outflow"]))
+        self.credit_charges_label.setText(format_money(totals["credit_charges"]))
         self.net_label.setText(format_money(totals["net"]))
         self.net_label.setStyleSheet(
             f"color: {theme.MONEY_POSITIVE if totals['net'] >= 0 else theme.MONEY_NEGATIVE};"
         )
-        self.income_label.card_title_label.setText(f"INCOME ({label.upper()})")
-        self.expenses_label.card_title_label.setText(f"EXPENSES ({label.upper()})")
-        self.net_label.card_title_label.setText(f"NET ({label.upper()})")
+        period = label.upper()
+        self.income_label.card_title_label.setText(f"INCOME ({period})")
+        self.expenses_label.card_title_label.setText(f"TOTAL EXPENSES ({period})")
+        self.cash_outflow_label.card_title_label.setText(f"CASH OUTFLOW ({period})")
+        self.credit_charges_label.card_title_label.setText(f"CREDIT TRANSACTIONS ({period})")
+        self.net_label.card_title_label.setText(f"NET ({period})")
 
         self._render_pie(start, end, label)
         self._render_bars()
@@ -213,26 +220,33 @@ class DashboardTab(QWidget):
         end_month = self.month_combo.currentData()  # None -> current month
         monthly = self.db.monthly_summary(months=6, end_month=end_month)
         window = "6 months to " + (month_label(end_month) if end_month else "now")
-        self.bar_chart.setTitle(f"Income vs expenses — {window}")
+        self.bar_chart.setTitle(f"Cash flow vs credit spending — {window}")
 
+        # Cash in vs cash out, with card charges alongside as money committed
+        # but not yet paid. The three sets are disjoint, so nothing is counted twice.
         income_set = QBarSet("Income")
         income_set.setColor(theme.INCOME_SERIES)
         income_set.setBorderColor(QColor(theme.SURFACE))
-        expense_set = QBarSet("Expenses")
+        expense_set = QBarSet("Cash out")
         expense_set.setColor(theme.EXPENSE_SERIES)
         expense_set.setBorderColor(QColor(theme.SURFACE))
+        credit_set = QBarSet("Credit charges")
+        credit_set.setColor(theme.CREDIT_SERIES)
+        credit_set.setBorderColor(QColor(theme.SURFACE))
 
         months, max_value = [], 0.0
-        for month, income, expenses in monthly:
+        for month, income, cash_outflow, credit_charges in monthly:
             months.append(month_tick(month))
             income_set.append(income)
-            expense_set.append(expenses)
-            max_value = max(max_value, income, expenses)
+            expense_set.append(cash_outflow)
+            credit_set.append(credit_charges)
+            max_value = max(max_value, income, cash_outflow, credit_charges)
 
         series = QBarSeries()
         series.setBarWidth(0.7)
         series.append(income_set)
         series.append(expense_set)
+        series.append(credit_set)
         self.bar_chart.addSeries(series)
 
         self.bar_x_axis.clear()

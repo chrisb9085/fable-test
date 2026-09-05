@@ -181,6 +181,32 @@ $200 to the credit balance. Later, paying $120 toward the card — logged as an
 expense in the **Credit Payment** category — takes $120 out of cash and drops
 the credit balance to $80.
 
+### Three ways of counting expenses
+
+Because a card splits *when you spend* from *when the money leaves*, the
+dashboard reports spending three ways:
+
+| KPI | Meaning |
+|-----|---------|
+| **Total Expenses** | Everything spent, however it was funded. |
+| **Cash Outflow** | Money that actually left the account: non-card spending plus Credit Payments. |
+| **Credit Transactions** | New spending charged to the card — not cash yet. |
+
+Total Expenses = Cash Outflow + Credit Transactions. The two components are
+disjoint, so no transaction is ever counted twice. **Net** is income minus cash
+outflow, which keeps it reconciled with Current Balance.
+
+### Charts
+
+The **Income vs. cash flow** bar chart is a cash-flow view: card purchases don't
+move the cash-out bars, only Credit Payments do. A third amber series shows new
+credit charges per month, so committed spending sits beside the cash picture
+without being mixed into it.
+
+The **spending by category** pie is deliberately left as-is and still includes
+card purchases. It answers "where is my spending concentrated?" — a proportional
+question where how a purchase was funded is irrelevant.
+
 Record card payments with the payment method the money actually came from (for
 example Bank Transfer). Logging one against `Credit Card` also works: a
 Credit Payment is always treated as settling the card, never as a new charge.

@@ -186,14 +186,32 @@ class Database:
         return row["bal"]
 
     def totals(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> dict:
-        """Income, expenses (positive magnitude) and net for a date range."""
+        """Spending figures for a date range, all positive magnitudes.
+
+        Expenses are counted three ways, because a credit card splits *when you
+        spend* from *when the money leaves*:
+
+        - ``expenses``      — everything spent, however it was funded.
+        - ``cash_outflow``  — cash that actually left: non-card expenses plus
+                              Credit Payments. This is what moves `balance()`.
+        - ``credit_charges``— new spending charged to the card. Not cash yet.
+
+        ``expenses == cash_outflow + credit_charges`` — the two are disjoint, so
+        they can be charted side by side without double-counting. A Credit
+        Payment counts inside ``cash_outflow`` (it is cash leaving) and is also
+        reported separately as ``credit_payments``. ``net`` is income minus cash
+        outflow, so it reconciles with the current balance.
+        """
         query = (
             "SELECT "
             "COALESCE(SUM(CASE WHEN transaction_type='income' THEN amount ELSE 0 END), 0) AS income, "
-            "COALESCE(SUM(CASE WHEN transaction_type='expense' THEN -amount ELSE 0 END), 0) AS expenses "
+            "COALESCE(SUM(CASE WHEN transaction_type='expense' THEN -amount ELSE 0 END), 0) AS expenses, "
+            f"COALESCE(SUM(CASE WHEN {_IS_CREDIT_CHARGE} THEN -amount ELSE 0 END), 0) AS credit_charges, "
+            "COALESCE(SUM(CASE WHEN transaction_type='expense' AND category = ? "
+            "THEN -amount ELSE 0 END), 0) AS credit_payments "
             "FROM transactions WHERE 1=1"
         )
-        params: list = []
+        params: list = [CREDIT_PAYMENT_METHOD, CREDIT_PAYMENT_CATEGORY, CREDIT_PAYMENT_CATEGORY]
         if start_date:
             query += " AND date >= ?"
             params.append(start_date)
@@ -202,7 +220,16 @@ class Database:
             params.append(end_date)
         row = self._conn.execute(query, params).fetchone()
         income, expenses = row["income"], row["expenses"]
-        return {"income": income, "expenses": expenses, "net": income - expenses}
+        credit_charges, credit_payments = row["credit_charges"], row["credit_payments"]
+        cash_outflow = expenses - credit_charges
+        return {
+            "income": income,
+            "expenses": expenses,
+            "cash_outflow": cash_outflow,
+            "credit_charges": credit_charges,
+            "credit_payments": credit_payments,
+            "net": income - cash_outflow,
+        }
 
     def category_breakdown(
         self,
@@ -228,9 +255,14 @@ class Database:
 
     def monthly_summary(
         self, months: int = 6, end_month: Optional[str] = None
-    ) -> list[tuple[str, float, float]]:
-        """(YYYY-MM, income, expenses) for the `months` calendar months ending at
-        `end_month` (YYYY-MM, default: current month), oldest first."""
+    ) -> list[tuple[str, float, float, float]]:
+        """(YYYY-MM, income, cash_outflow, credit_charges) for the `months`
+        calendar months ending at `end_month` (YYYY-MM, default: current month),
+        oldest first.
+
+        Cash outflow and credit charges are disjoint, so the two never
+        double-count the same transaction. See `totals` for the definitions.
+        """
         if end_month:
             year, month = int(end_month[:4]), int(end_month[5:7])
             last = date(year, month, 1)
@@ -243,19 +275,28 @@ class Database:
         rows = self._conn.execute(
             "SELECT substr(date, 1, 7) AS month, "
             "COALESCE(SUM(CASE WHEN transaction_type='income' THEN amount ELSE 0 END), 0) AS income, "
-            "COALESCE(SUM(CASE WHEN transaction_type='expense' THEN -amount ELSE 0 END), 0) AS expenses "
+            "COALESCE(SUM(CASE WHEN transaction_type='expense' THEN -amount ELSE 0 END), 0) AS expenses, "
+            f"COALESCE(SUM(CASE WHEN {_IS_CREDIT_CHARGE} THEN -amount ELSE 0 END), 0) AS credit_charges "
             "FROM transactions WHERE date >= ? AND date <= ? GROUP BY month ORDER BY month",
-            (first.isoformat(), end.isoformat()),
+            (
+                CREDIT_PAYMENT_METHOD,
+                CREDIT_PAYMENT_CATEGORY,
+                first.isoformat(),
+                end.isoformat(),
+            ),
         ).fetchall()
-        by_month = {r["month"]: (r["income"], r["expenses"]) for r in rows}
+        by_month = {
+            r["month"]: (r["income"], r["expenses"] - r["credit_charges"], r["credit_charges"])
+            for r in rows
+        }
 
         # Zero-fill months with no transactions so the window is always complete
         result = []
         cursor = first
         while cursor <= last:
             key = cursor.strftime("%Y-%m")
-            income, expenses = by_month.get(key, (0.0, 0.0))
-            result.append((key, income, expenses))
+            income, cash_outflow, credit_charges = by_month.get(key, (0.0, 0.0, 0.0))
+            result.append((key, income, cash_outflow, credit_charges))
             cursor = (cursor + timedelta(days=32)).replace(day=1)
         return result
 
