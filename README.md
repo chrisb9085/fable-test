@@ -103,16 +103,19 @@ budget-tracker/
 ├── requirements.txt
 ├── budget.db                  # SQLite database (created on first run)
 │
+├── settings.json              # User preferences (created on first change)
+│
 ├── src/                       # Source code, organized by component
 │   ├── data/                  #   Storage component
 │   │   ├── models.py          #     Transaction model and constants
+│   │   ├── settings.py        #     User preferences (theme, fonts)
 │   │   └── database.py        #     SQLite connection and queries
 │   ├── ai/                    #   AI component
 │   │   ├── provider.py        #     LLM provider abstraction (Anthropic / OpenAI)
 │   │   ├── chatbot.py         #     AI budget assistant (tool calling)
 │   │   └── insights.py        #     AI-generated financial insights
 │   └── ui/                    #   Desktop UI component (PySide6)
-│       ├── theme.py           #     Colors, fonts, and stylesheet
+│       ├── theme.py           #     Palettes, typography, and stylesheet
 │       ├── widgets.py         #     Shared helpers, stat cards, header bar
 │       ├── dialogs.py         #     Add/edit transaction dialog
 │       ├── workers.py         #     Background threads for AI calls
@@ -120,6 +123,7 @@ budget-tracker/
 │       ├── dashboard_tab.py
 │       ├── insights_tab.py
 │       ├── assistant_tab.py
+│       ├── settings_tab.py
 │       └── main_window.py
 │
 ├── assets/                    # App icon and other static assets
@@ -129,7 +133,10 @@ budget-tracker/
 │   └── bank_export_sample.csv     # messy export (debit/credit) for AI import
 │
 ├── tests/
-│   └── test_database.py
+│   ├── test_database.py
+│   ├── test_importer.py
+│   ├── test_settings.py
+│   └── test_theme.py          # palette contrast + CVD guarantees
 │
 └── README.md
 ```
@@ -221,6 +228,36 @@ folded into the "Other" slice are counted in the denominator too.
 Record card payments with the payment method the money actually came from (for
 example Bank Transfer). Logging one against `Credit Card` also works: a
 Credit Payment is always treated as settling the card, never as a new charge.
+
+---
+
+## 🎨 Themes & Appearance
+
+The **Settings** tab controls appearance. Changes apply live — no restart — and
+are saved to `settings.json` next to the database.
+
+| Theme | Notes |
+|-------|-------|
+| **Light** | The default. Warm off-white ground. |
+| **Dark** | Low-light counterpart with series colors lifted for contrast. |
+| **High Contrast** | Pure black on white, 2px borders, saturated series. |
+| **Colorblind Safe (Light)** | Blue/orange axis, no red-green opposition. |
+| **Colorblind Safe (Dark)** | The same palette on a dark ground. |
+| **Colorblind Safe (High Contrast)** | The CVD palette at maximum contrast. |
+
+You can also pick a **font family** and **size** (8–16pt), which scale the whole
+interface. "Reset to defaults" restores Light at 10pt.
+
+### Accessibility
+
+Every palette is verified by tests in `tests/test_theme.py`:
+
+- All body and caption text meets **WCAG AA** (4.5:1) against its background;
+  money values and accents meet AA for large text (3:1).
+- The three colorblind themes are built on a **blue/orange** axis rather than
+  red/green, so income and expenses stay distinguishable under deuteranopia,
+  protanopia, and tritanopia alike. Those two series are also required to
+  differ in *luminance*, so they survive grayscale and monochrome vision.
 
 ---
 

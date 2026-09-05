@@ -14,24 +14,23 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from src.data.database import Database
-from src.ui import theme
-from src.ui.main_window import MainWindow
+from src.data.settings import Settings
+from src.ui.main_window import MainWindow, apply_appearance
 
 
 def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")  # consistent base for the stylesheet on all platforms
-    font = app.font()
-    font.setPointSize(10)
-    app.setFont(font)
-    app.setStyleSheet(theme.APP_STYLESHEET)
+
+    settings = Settings.load()
+    apply_appearance(settings)  # restores the saved theme, font, and size
 
     icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))
 
     db = Database()
-    window = MainWindow(db)
+    window = MainWindow(db, settings)
     window.show()
     exit_code = app.exec()
     db.close()

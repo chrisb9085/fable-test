@@ -4,7 +4,7 @@ from datetime import datetime
 
 from PySide6.QtCharts import QChart
 from PySide6.QtCore import QMargins, Qt
-from PySide6.QtGui import QBrush, QColor, QFont
+from PySide6.QtGui import QBrush, QColor, QFont, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
 from src.data.database import Database
@@ -40,6 +40,7 @@ def month_tick(month: str) -> str:
 def style_chart(chart: QChart) -> None:
     """Recessive chart chrome: quiet surface, muted ink, no heavy borders."""
     chart.setBackgroundBrush(QBrush(QColor(theme.SURFACE)))
+    chart.setBackgroundPen(QPen(Qt.NoPen))  # else a light edge rings dark themes
     chart.setBackgroundRoundness(0)
     chart.setDropShadowEnabled(False)
     chart.setMargins(QMargins(8, 8, 8, 8))

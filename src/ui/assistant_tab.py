@@ -29,6 +29,9 @@ class AssistantTab(QWidget):
         self.assistant = assistant
         self.setObjectName("pageBody")
         self._worker: AssistantWorker | None = None
+        # Speaker colors are baked into the chat HTML, so keep the transcript
+        # and re-render it whenever the palette changes.
+        self._transcript: list[tuple[str, str]] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
@@ -71,6 +74,10 @@ class AssistantTab(QWidget):
             )
 
     def _append(self, who: str, text: str):
+        self._transcript.append((who, text))
+        self._write(who, text)
+
+    def _write(self, who: str, text: str):
         color = theme.CHAT_USER if who == "You" else theme.CHAT_ASSISTANT
         self.chat_log.append(
             f'<span style="color:{color}; font-weight:600; font-size:11px; '
@@ -79,6 +86,18 @@ class AssistantTab(QWidget):
         for line in text.split("\n"):
             self.chat_log.append(line if line.strip() else "")
         self.chat_log.append("")
+
+    def on_theme_changed(self):
+        """Re-render the transcript so earlier messages pick up the new colors."""
+        if not self._transcript:
+            return
+        scrollbar = self.chat_log.verticalScrollBar()
+        at_bottom = scrollbar.value() >= scrollbar.maximum() - 4
+        position = scrollbar.value()
+        self.chat_log.clear()
+        for who, text in self._transcript:
+            self._write(who, text)
+        scrollbar.setValue(scrollbar.maximum() if at_bottom else position)
 
     def send(self):
         if self.assistant is None or self._worker is not None:

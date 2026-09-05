@@ -107,6 +107,10 @@ class DashboardTab(QWidget):
         self.bar_chart.addAxis(self.bar_y_axis, Qt.AlignLeft)
 
         for view in (self.pie_view, self.bar_view):
+            # The view paints its own ground behind the chart; left unstyled it
+            # stays white and rings the chart on dark themes.
+            view.setStyleSheet("background: transparent;")
+            view.setFrameShape(QFrame.NoFrame)
             frame = QFrame()
             frame.setObjectName("card")
             box = QVBoxLayout(frame)
@@ -150,6 +154,21 @@ class DashboardTab(QWidget):
 
     def on_data_changed(self):
         self._populate_months()
+        self.refresh()
+
+    def on_theme_changed(self):
+        """Repaint chart chrome, which is set once at build time and so does
+        not follow the stylesheet. Series colors are re-read by refresh()."""
+        style_chart(self.pie_chart)
+        style_chart(self.bar_chart)
+        muted = QColor(theme.INK_MUTED)
+        for axis in (self.bar_x_axis, self.bar_y_axis):
+            axis.setLabelsColor(muted)
+        self.bar_x_axis.setLinePen(QPen(QColor(theme.BASELINE), 1))
+        self.bar_y_axis.setGridLinePen(QPen(QColor(theme.HAIRLINE), 1))
+        # Category colors come from the palette's ramp, so drop the cached
+        # assignments and let them re-seed from the new theme.
+        self._category_slots.clear()
         self.refresh()
 
     # -- rendering ----------------------------------------------------------
