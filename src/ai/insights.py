@@ -49,7 +49,8 @@ def build_report(db: Database) -> str:
 
     lines = [
         f"Report date: {today.isoformat()}",
-        f"Current balance: {db.balance():.2f}",
+        f"Current balance (cash): {db.balance():.2f}",
+        f"Credit card balance owed: {db.credit_balance():.2f}",
         "",
         f"All time: income {overall['income']:.2f}, expenses {overall['expenses']:.2f}, net {overall['net']:.2f}",
         f"This month ({this_month_start.strftime('%B %Y')}): income {this_month['income']:.2f}, "

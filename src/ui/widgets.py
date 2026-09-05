@@ -94,6 +94,19 @@ class HeaderBar(QFrame):
         layout.addLayout(title_box)
         layout.addStretch(1)
 
+        credit_box = QVBoxLayout()
+        credit_box.setSpacing(1)
+        credit_caption = QLabel("CREDIT BALANCE")
+        credit_caption.setObjectName("headerBalanceLabel")
+        credit_caption.setAlignment(Qt.AlignRight)
+        self.credit_value = QLabel("—")
+        self.credit_value.setObjectName("headerBalanceValue")
+        self.credit_value.setAlignment(Qt.AlignRight)
+        credit_box.addWidget(credit_caption)
+        credit_box.addWidget(self.credit_value)
+        layout.addLayout(credit_box)
+        layout.addSpacing(24)
+
         balance_box = QVBoxLayout()
         balance_box.setSpacing(1)
         caption = QLabel("CURRENT BALANCE")
@@ -113,4 +126,10 @@ class HeaderBar(QFrame):
         self.balance_value.setText(format_money(balance))
         self.balance_value.setStyleSheet(
             f"color: {theme.MONEY_POSITIVE if balance >= 0 else theme.MONEY_NEGATIVE};"
+        )
+        # Debt owed reads as negative money; a fully paid card is neutral.
+        credit = self.db.credit_balance()
+        self.credit_value.setText(format_money(credit))
+        self.credit_value.setStyleSheet(
+            f"color: {theme.MONEY_NEGATIVE if credit > 0 else theme.INK_SECONDARY};"
         )

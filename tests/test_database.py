@@ -49,6 +49,43 @@ class DatabaseTests(unittest.TestCase):
         )
         self.assertEqual(len(self.db.list_transactions(limit=2)), 2)
 
+    def test_credit_card_expense_skips_cash_balance(self):
+        self.db.add_transaction("2026-07-01", "Salary", "Paycheck", "Bank Transfer", 1000, "income")
+        self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")
+        self.db.add_transaction("2026-07-03", "Groceries", "Publix", "Debit Card", 50, "expense")
+
+        # The card charge leaves cash untouched and shows up as money owed.
+        self.assertAlmostEqual(self.db.balance(), 950)
+        self.assertAlmostEqual(self.db.credit_balance(), 200)
+
+    def test_credit_payment_reduces_both_balances(self):
+        self.db.add_transaction("2026-07-01", "Salary", "Paycheck", "Bank Transfer", 1000, "income")
+        self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")
+        self.db.add_transaction(
+            "2026-07-15", "Credit Payment", "Card payoff", "Bank Transfer", 120, "expense"
+        )
+
+        self.assertAlmostEqual(self.db.balance(), 880)
+        self.assertAlmostEqual(self.db.credit_balance(), 80)
+
+    def test_credit_payment_recorded_against_the_card_still_pays_it_down(self):
+        """A payment logged with payment_method 'Credit Card' is the card being
+        settled, not a new charge — it must not add to the balance owed."""
+        self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")
+        self.db.add_transaction(
+            "2026-07-15", "Credit Payment", "Card payoff", "Credit Card", 200, "expense"
+        )
+
+        self.assertAlmostEqual(self.db.credit_balance(), 0)
+        self.assertAlmostEqual(self.db.balance(), -200)
+
+    def test_credit_balance_ignores_income_and_other_methods(self):
+        self.db.add_transaction("2026-07-01", "Salary", "Paycheck", "Credit Card", 500, "income")
+        self.db.add_transaction("2026-07-02", "Groceries", "Publix", "Debit Card", 50, "expense")
+
+        self.assertAlmostEqual(self.db.credit_balance(), 0)
+        self.assertAlmostEqual(self.db.balance(), 450)
+
     def test_totals_and_breakdown(self):
         self.db.add_transaction("2026-07-01", "Groceries", "Walmart", "Debit Card", 50, "expense")
         self.db.add_transaction("2026-07-02", "Groceries", "Publix", "Debit Card", 30, "expense")

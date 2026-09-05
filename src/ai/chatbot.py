@@ -69,7 +69,8 @@ TOOLS = [
         "name": "get_financial_summary",
         "description": (
             "Get aggregate financial statistics: total income, total expenses, net, "
-            "spending by category, and a month-by-month breakdown. Call this for "
+            "spending by category, a month-by-month breakdown, the current cash "
+            "balance, and the outstanding credit card balance owed. Call this for "
             "questions about totals, averages, balances, biggest categories, or trends."
         ),
         "input_schema": {
@@ -166,6 +167,11 @@ Guidelines:
 - When the user asks to record a purchase or income, call create_transaction.
   Use today's date unless they say otherwise, and confirm what you recorded.
 - Relative dates ("this month", "last week", "this year") are relative to today.
+- Cash and credit are tracked separately. An expense paid with "Credit Card"
+  adds to the credit balance owed and does not reduce the current (cash)
+  balance. Paying the card off is an expense in the "Credit Payment" category,
+  which reduces both the credit balance owed and the cash balance. Record card
+  payoffs that way, and use the payment method the money actually came from.
 - Keep answers short and friendly. If a search returns nothing, say so plainly.
 - When the user uploads a spreadsheet, inspect the columns and preview, map each
   field to a source column, and call import_spreadsheet exactly once. Infer the
@@ -330,5 +336,6 @@ class BudgetAssistant:
                     {"month": m, "income": i, "expenses": e} for m, i, e in monthly
                 ],
                 "current_balance": self.db.balance(),
+                "credit_card_balance_owed": self.db.credit_balance(),
             }
         )

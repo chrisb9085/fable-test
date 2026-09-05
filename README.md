@@ -25,6 +25,7 @@ Unlike traditional budgeting apps that rely on bank integrations, this applicati
 - Monitor income vs. expenses
 - Track spending by category
 - Calculate current balance
+- Track total credit card balance separately from cash
 - View monthly spending summaries
 - Identify highest spending categories
 - Review historical spending trends
@@ -154,6 +155,35 @@ Example transaction:
 | Date | Category | Description | Payment Method | Amount |
 |------|----------|-------------|----------------|--------|
 | 2026-07-08 | Groceries | Walmart | Debit Card | -52.31 |
+
+---
+
+## 💳 Credit Card Tracking
+
+Cash and credit are tracked as two separate balances, both shown in the header
+bar and on the dashboard:
+
+- **Current Balance** — cash on hand.
+- **Credit Balance** — the total currently owed on your credit cards. A
+  positive number means money owed.
+
+Two rules drive them:
+
+| Transaction | Current Balance | Credit Balance |
+|-------------|-----------------|----------------|
+| Expense with the **Credit Card** payment method | unchanged | **increases** (you owe more) |
+| Expense in the **Credit Payment** category | **decreases** | **decreases** (you owe less) |
+| Any other expense | decreases | unchanged |
+| Income | increases | unchanged |
+
+So a $200 Amazon purchase on a credit card leaves your cash untouched and adds
+$200 to the credit balance. Later, paying $120 toward the card — logged as an
+expense in the **Credit Payment** category — takes $120 out of cash and drops
+the credit balance to $80.
+
+Record card payments with the payment method the money actually came from (for
+example Bank Transfer). Logging one against `Credit Card` also works: a
+Credit Payment is always treated as settling the card, never as a new charge.
 
 ---
 

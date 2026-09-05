@@ -58,6 +58,7 @@ class DashboardTab(QWidget):
         cards = QHBoxLayout()
         cards.setSpacing(10)
         self.balance_label = make_card(cards, "Current Balance")
+        self.credit_label = make_card(cards, "Credit Balance")
         self.income_label = make_card(cards, "Income")
         self.expenses_label = make_card(cards, "Expenses")
         self.net_label = make_card(cards, "Net")
@@ -147,6 +148,11 @@ class DashboardTab(QWidget):
 
         totals = self.db.totals(start, end)
         self.balance_label.setText(format_money(self.db.balance()))
+        credit = self.db.credit_balance()
+        self.credit_label.setText(format_money(credit))
+        self.credit_label.setStyleSheet(
+            f"color: {theme.MONEY_NEGATIVE if credit > 0 else theme.INK_SECONDARY};"
+        )
         self.income_label.setText(format_money(totals["income"]))
         self.expenses_label.setText(format_money(totals["expenses"]))
         self.net_label.setText(format_money(totals["net"]))

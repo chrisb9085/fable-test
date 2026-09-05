@@ -18,6 +18,7 @@ CATEGORIES = [
     "Salary",
     "Freelance",
     "Gifts",
+    "Credit Payment",
     "Other",
 ]
 
@@ -31,6 +32,14 @@ PAYMENT_METHODS = [
     "Other",
 ]
 
+# Expenses charged to this payment method grow the credit card balance owed
+# instead of drawing down cash.
+CREDIT_PAYMENT_METHOD = "Credit Card"
+
+# Expenses in this category are money moved from cash to the card issuer: they
+# reduce both the cash balance and the credit card balance owed.
+CREDIT_PAYMENT_CATEGORY = "Credit Payment"
+
 TRANSACTION_TYPES = ["expense", "income"]
 
 
@@ -38,8 +47,13 @@ TRANSACTION_TYPES = ["expense", "income"]
 class Transaction:
     """A single income or expense entry.
 
-    Amounts are stored signed: negative for expenses, positive for income,
-    so the account balance is simply SUM(amount).
+    Amounts are stored signed: negative for expenses, positive for income.
+
+    Cash and credit are tracked as two separate balances. An expense charged to
+    a Credit Card does not move cash; it adds to the credit balance owed. A
+    "Credit Payment" expense (paid from cash) draws down both: cash goes down
+    and the card balance owed goes down with it. See Database.balance and
+    Database.credit_balance.
     """
 
     id: Optional[int]

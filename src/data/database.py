@@ -4,7 +4,11 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Optional
 
-from src.data.models import Transaction
+from src.data.models import (
+    CREDIT_PAYMENT_CATEGORY,
+    CREDIT_PAYMENT_METHOD,
+    Transaction,
+)
 
 DEFAULT_DB_PATH = "budget.db"
 
@@ -21,6 +25,13 @@ CREATE TABLE IF NOT EXISTS transactions (
 CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
 CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category);
 """
+
+# An expense charged to the card is funded by credit, not cash — with the one
+# exception of a Credit Payment, which is cash leaving the account to pay the
+# card down (some users record it against the card it settles).
+_IS_CREDIT_CHARGE = (
+    "transaction_type = 'expense' AND payment_method = ? AND category <> ?"
+)
 
 
 class Database:
@@ -146,7 +157,32 @@ class Database:
     # ------------------------------------------------------------- summaries
 
     def balance(self) -> float:
-        row = self._conn.execute("SELECT COALESCE(SUM(amount), 0) AS bal FROM transactions").fetchone()
+        """Cash on hand: everything except expenses funded by the credit card.
+
+        A Credit Payment expense is included here (it is cash leaving the
+        account), so paying the card down reduces this balance.
+        """
+        row = self._conn.execute(
+            f"SELECT COALESCE(SUM(amount), 0) AS bal FROM transactions "
+            f"WHERE NOT ({_IS_CREDIT_CHARGE})",
+            (CREDIT_PAYMENT_METHOD, CREDIT_PAYMENT_CATEGORY),
+        ).fetchone()
+        return row["bal"]
+
+    def credit_balance(self) -> float:
+        """Outstanding credit card balance owed (positive means money owed).
+
+        Expenses charged to the card add to it; Credit Payment expenses,
+        whatever they were paid with, subtract from it.
+        """
+        row = self._conn.execute(
+            f"SELECT COALESCE(SUM("
+            f"  CASE WHEN {_IS_CREDIT_CHARGE} THEN -amount "
+            f"       WHEN transaction_type = 'expense' AND category = ? THEN amount "
+            f"       ELSE 0 END"
+            f"), 0) AS bal FROM transactions",
+            (CREDIT_PAYMENT_METHOD, CREDIT_PAYMENT_CATEGORY, CREDIT_PAYMENT_CATEGORY),
+        ).fetchone()
         return row["bal"]
 
     def totals(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> dict:
