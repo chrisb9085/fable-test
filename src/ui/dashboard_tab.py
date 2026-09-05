@@ -211,13 +211,22 @@ class DashboardTab(QWidget):
         pie.setHoleSize(0.42)
         pie.setPieSize(0.78)
 
+        # Share is of all spending in the period, including whatever is folded
+        # into "Other", so the visible slices are never inflated.
+        grand_total = sum(v for _, v in breakdown)
+
+        def slice_label(name: str, total: float) -> str:
+            if not grand_total:
+                return f"{name}  {format_money(total)}"
+            return f"{name}  {format_money(total)} ({total / grand_total * 100:.1f}%)"
+
         top, other_total = breakdown[:7], sum(v for _, v in breakdown[7:])
         for category, total in top:
-            slice_ = pie.append(f"{category}  {format_money(total)}", total)
+            slice_ = pie.append(slice_label(category, total), total)
             slice_.setBrush(QBrush(self._slot_for(category)))
             slice_.setPen(QPen(QColor(theme.SURFACE), 2))  # 2px surface gap
         if other_total > 0:
-            slice_ = pie.append(f"Other  {format_money(other_total)}", other_total)
+            slice_ = pie.append(slice_label("Other", other_total), other_total)
             slice_.setBrush(QBrush(OTHER_SLICE_COLOR))
             slice_.setPen(QPen(QColor(theme.SURFACE), 2))
 

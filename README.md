@@ -211,9 +211,12 @@ move the cash-out bars, only Credit Payments do. A third amber series shows new
 credit charges per month, so committed spending sits beside the cash picture
 without being mixed into it.
 
-The **spending by category** pie is deliberately left as-is and still includes
-card purchases. It answers "where is my spending concentrated?" — a proportional
-question where how a purchase was funded is irrelevant.
+The **spending by category** pie still includes card purchases. It answers
+"where is my spending concentrated?" — a proportional question where how a
+purchase was funded is irrelevant. Each slice is labeled with its category,
+amount, and share of the period's spending (`Education  $500.00 (20.4%)`).
+Shares are computed against all spending in the period, so the categories
+folded into the "Other" slice are counted in the denominator too.
 
 Record card payments with the payment method the money actually came from (for
 example Bank Transfer). Logging one against `Credit Card` also works: a
