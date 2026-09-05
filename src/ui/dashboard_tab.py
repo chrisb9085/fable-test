@@ -54,17 +54,26 @@ class DashboardTab(QWidget):
         period_row.addStretch(1)
         layout.addLayout(period_row)
 
-        # Stat cards
-        cards = QHBoxLayout()
-        cards.setSpacing(10)
-        self.balance_label = make_card(cards, "Current Balance")
-        self.credit_label = make_card(cards, "Credit Balance")
-        self.income_label = make_card(cards, "Income")
-        self.expenses_label = make_card(cards, "Total Expenses")
-        self.cash_outflow_label = make_card(cards, "Cash Outflow")
-        self.credit_charges_label = make_card(cards, "Credit Transactions")
-        self.net_label = make_card(cards, "Net")
-        layout.addLayout(cards)
+        # Stat cards, two rows of four: standing balances on top, then the
+        # figures for the selected period. Eight across one row would squeeze
+        # each card narrower than its own title.
+        balances_row = QHBoxLayout()
+        balances_row.setSpacing(10)
+        self.balance_label = make_card(balances_row, "Current Balance")
+        self.credit_label = make_card(balances_row, "Credit Balance")
+        self.income_label = make_card(balances_row, "Income")
+        self.net_label = make_card(balances_row, "Net")
+        layout.addLayout(balances_row)
+
+        spending_row = QHBoxLayout()
+        spending_row.setSpacing(10)
+        self.expenses_label = make_card(spending_row, "Total Expenses")
+        self.cash_outflow_label = make_card(spending_row, "Cash Outflow")
+        # Sits next to Cash Outflow on purpose: it is a component of it, so the
+        # pair reads as "of the cash that left, this much went to the card".
+        self.credit_payments_label = make_card(spending_row, "Credit Payments")
+        self.credit_charges_label = make_card(spending_row, "Credit Transactions")
+        layout.addLayout(spending_row)
 
         # Charts
         charts = QHBoxLayout()
@@ -158,6 +167,7 @@ class DashboardTab(QWidget):
         self.income_label.setText(format_money(totals["income"]))
         self.expenses_label.setText(format_money(totals["expenses"]))
         self.cash_outflow_label.setText(format_money(totals["cash_outflow"]))
+        self.credit_payments_label.setText(format_money(totals["credit_payments"]))
         self.credit_charges_label.setText(format_money(totals["credit_charges"]))
         self.net_label.setText(format_money(totals["net"]))
         self.net_label.setStyleSheet(
@@ -167,6 +177,7 @@ class DashboardTab(QWidget):
         self.income_label.card_title_label.setText(f"INCOME ({period})")
         self.expenses_label.card_title_label.setText(f"TOTAL EXPENSES ({period})")
         self.cash_outflow_label.card_title_label.setText(f"CASH OUTFLOW ({period})")
+        self.credit_payments_label.card_title_label.setText(f"CREDIT PAYMENTS ({period})")
         self.credit_charges_label.card_title_label.setText(f"CREDIT TRANSACTIONS ({period})")
         self.net_label.card_title_label.setText(f"NET ({period})")
 

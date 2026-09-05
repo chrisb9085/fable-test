@@ -137,6 +137,39 @@ class DatabaseTests(unittest.TestCase):
         self.assertAlmostEqual(totals["cash_outflow"], 200)
         self.assertAlmostEqual(totals["credit_payments"], 120)
 
+    def test_partial_credit_payment_reports_cash_that_actually_left(self):
+        """Paying less than the full balance: the KPI reports what left the
+        account this period, not the amount originally charged."""
+        self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")
+        self.db.add_transaction("2026-07-04", "Groceries", "Publix", "Debit Card", 80, "expense")
+        self.db.add_transaction(
+            "2026-07-15", "Credit Payment", "Card payment", "Bank Transfer", 120, "expense"
+        )
+
+        totals = self.db.totals("2026-07-01", "2026-07-31")
+        self.assertAlmostEqual(totals["credit_payments"], 120)
+        self.assertAlmostEqual(self.db.credit_balance(), 80)  # rest still owed
+        # Credit payments are part of cash outflow, never additional to it
+        self.assertLessEqual(totals["credit_payments"], totals["cash_outflow"])
+        self.assertAlmostEqual(totals["cash_outflow"], 200)
+
+    def test_credit_payment_counts_in_the_month_it_was_paid(self):
+        """Buy in July on the card, pay in August: the cash leaves in August."""
+        self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")
+        self.db.add_transaction(
+            "2026-08-10", "Credit Payment", "Card payment", "Bank Transfer", 200, "expense"
+        )
+
+        july = self.db.totals("2026-07-01", "2026-07-31")
+        self.assertAlmostEqual(july["credit_payments"], 0)
+        self.assertAlmostEqual(july["cash_outflow"], 0)
+        self.assertAlmostEqual(july["credit_charges"], 200)
+
+        august = self.db.totals("2026-08-01", "2026-08-31")
+        self.assertAlmostEqual(august["credit_payments"], 200)
+        self.assertAlmostEqual(august["cash_outflow"], 200)
+        self.assertAlmostEqual(august["credit_charges"], 0)
+
     def test_monthly_summary_splits_cash_and_credit(self):
         self.db.add_transaction("2026-07-01", "Salary", "Paycheck", "Bank Transfer", 900, "income")
         self.db.add_transaction("2026-07-02", "Shopping", "Amazon", "Credit Card", 200, "expense")

@@ -190,11 +190,19 @@ dashboard reports spending three ways:
 |-----|---------|
 | **Total Expenses** | Everything spent, however it was funded. |
 | **Cash Outflow** | Money that actually left the account: non-card spending plus Credit Payments. |
+| **Credit Payments** | The portion of cash outflow that went to paying down a card. |
 | **Credit Transactions** | New spending charged to the card — not cash yet. |
 
-Total Expenses = Cash Outflow + Credit Transactions. The two components are
-disjoint, so no transaction is ever counted twice. **Net** is income minus cash
-outflow, which keeps it reconciled with Current Balance.
+Total Expenses = Cash Outflow + Credit Transactions. Those two are disjoint, so
+no transaction is ever counted twice. **Net** is income minus cash outflow,
+which keeps it reconciled with Current Balance.
+
+Credit Payments is a *component* of Cash Outflow, not an addition to it — it
+sits beside it so the pair reads as "of the cash that left, this much went to
+the card." It reflects what you actually paid, which is why it's reported
+separately: a card payment rarely equals what you charged. Buy $200 in July and
+pay $120 in August, and July shows $200 of credit transactions with no cash out,
+while August shows $120 of cash out with $80 still owed.
 
 ### Charts
 
