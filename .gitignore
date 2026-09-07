@@ -1,12 +1,45 @@
 # Python
 __pycache__/
 *.pyc
-venv/
+*.pyo
 .venv/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+
+# Virtualenv (alternate names)
+ENV/
 
 # Local data
 budget.db
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# User preferences (per-machine: theme, fonts)
+settings.json
 
 # Secrets
 .env
+.env.*
+!.env.example
+
+# Test / tooling caches
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini

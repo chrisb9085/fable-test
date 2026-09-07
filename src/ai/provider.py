@@ -19,8 +19,8 @@ import os
 from abc import ABC, abstractmethod
 from typing import Callable, Optional
 
-ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-4-8")
-OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o")
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-5")
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5-5")
 
 MAX_TOOL_ROUNDS = 10
 
